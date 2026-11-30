@@ -3,7 +3,7 @@
  *
  * This list must stay in sync with:
  *   - the `plants_propagation_method_check` CHECK constraint in
- *     supabase/migrations/20260824000000_add_plant_propagation.sql
+ *     supabase/migrations (first defined in 20261130000000_baseline.sql)
  *   - `Plant.propagation_method` in types/Plant.ts
  *   - `Database.public.Tables.plants` rows in types/Database.ts
  *

@@ -14,6 +14,7 @@ Last reviewed: August 1, 2026
 - [x] TanStack React Query server-state management
 - [x] MMKV native cache and localStorage web cache
 - [x] Sentry error and crash monitoring
+- [x] Database schema rebuildable from `supabase/migrations/` (baseline migration taken from the live schema)
 
 ### Plants and care
 
@@ -47,6 +48,9 @@ Last reviewed: August 1, 2026
 
 ### Reliability and maintainability
 
+- [ ] Drop the leftover, unused `plant_tags_old` table
+- [ ] Drop the unused pre-RLS functions (`generate_household_code`, `get_user_household_id`, `public.is_household_admin`, `is_household_member`, `migrate_existing_data_to_household`)
+- [ ] Decide whether foreign keys to `households` should cascade on delete
 - [ ] Add an offline mutation queue for writes made without a network connection
 - [ ] Define conflict resolution for concurrent household edits
 - [ ] Add backup/restore and data export

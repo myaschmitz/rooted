@@ -55,9 +55,10 @@ covers the important cases.
 ## Realtime setup
 
 Realtime only delivers changes for tables in the `supabase_realtime`
-publication. `supabase/migrations/20261127000000_realtime_publication.sql`
-adds `plants`, `events`, `plant_photos`, `tags` and `plant_tags`; add any new
-table the app subscribes to there too. If a table is missing, the client still
+publication. The baseline migration
+(`supabase/migrations/20261130000000_baseline.sql`) adds `plants`, `events`,
+`plant_photos`, `tags` and `plant_tags`; add any new table the app subscribes
+to with a new migration (`ALTER PUBLICATION supabase_realtime ADD TABLE ...`). If a table is missing, the client still
 reports `SUBSCRIBED`, but the channel gets a `system` error message ("Unable to
 subscribe to changes with given parameters") and no changes arrive.
 

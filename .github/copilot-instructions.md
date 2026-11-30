@@ -49,5 +49,5 @@ Plant care tracker. React Native + Expo (iOS, Android, web) on Supabase. Expo Ro
 ## Further context
 
 - High-level architecture and caching strategy: `TECHNICAL.md`.
-- Schema: `supabase_schema.sql` and `supabase/migrations/`.
+- Schema: `supabase/migrations/` (`20261130000000_baseline.sql` is the full schema; later files change it).
 - Outstanding work: `TASKS.md`.

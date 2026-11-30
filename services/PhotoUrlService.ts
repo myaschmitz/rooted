@@ -6,7 +6,7 @@ import { supabase } from "./SupabaseService";
 // (".../storage/v1/object/public/plant-photos/<file>"). The bucket is private,
 // so those URLs don't load; this service swaps them for signed links, which
 // storage only issues to members of the household that owns the file (see
-// supabase/migrations/20261130000000_private_photo_storage.sql).
+// the storage policies in supabase/migrations/20261130000000_baseline.sql).
 //
 // Signed links are saved on the device and reused until shortly before they
 // expire. A new link has a new token, and expo-image and the native photo

@@ -221,7 +221,7 @@ export class PlantService {
 
     // Remove the photo files first: storage only lets a household delete a
     // file while its plant still exists, since that's how it knows whose file
-    // it is (see 20261130000000_private_photo_storage.sql).
+    // it is (see the storage policies in 20261130000000_baseline.sql).
     await PhotoStorageService.removeFiles(photoFileNames);
 
     const { error } = await supabase
