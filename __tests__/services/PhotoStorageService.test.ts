@@ -17,6 +17,9 @@ describe("PhotoStorageService", () => {
       data: [],
       error: null,
     });
+    for (const method of ["from", "select", "eq", "order"]) {
+      global.mockSupabaseClient[method].mockReturnValue(global.mockSupabaseClient);
+    }
   });
 
   it("reads file names from signed links", () => {
@@ -71,5 +74,48 @@ describe("PhotoStorageService", () => {
       "photo.jpg",
       "photo_thumb.jpg",
     ]);
+  });
+
+  it("lists a household's photo files across pages", async () => {
+    const url = (name: string) =>
+      `https://example.supabase.co/storage/v1/object/public/plant-photos/${name}`;
+    const fullPage = Array.from({ length: 1000 }, (_, i) => ({
+      file_path: url(`p${i}.jpg`),
+      thumbnail_path: url(`p${i}_thumb.jpg`),
+    }));
+    global.mockSupabaseClient.range
+      .mockResolvedValueOnce({ data: fullPage, error: null })
+      .mockResolvedValueOnce({
+        data: [{ file_path: url("last.jpg"), thumbnail_path: null }],
+        error: null,
+      });
+
+    const fileNames =
+      await PhotoStorageService.getHouseholdFileNames("HAAAAAAA");
+
+    expect(fileNames).toHaveLength(2001);
+    expect(fileNames).toContain("p999_thumb.jpg");
+    expect(fileNames).toContain("last.jpg");
+    expect(global.mockSupabaseClient.eq).toHaveBeenCalledWith(
+      "household_id",
+      "HAAAAAAA",
+    );
+    expect(global.mockSupabaseClient.range).toHaveBeenNthCalledWith(1, 0, 999);
+    expect(global.mockSupabaseClient.range).toHaveBeenNthCalledWith(
+      2,
+      1000,
+      1999,
+    );
+  });
+
+  it("fails instead of returning a partial list", async () => {
+    global.mockSupabaseClient.range.mockResolvedValueOnce({
+      data: null,
+      error: { message: "boom" },
+    });
+
+    await expect(
+      PhotoStorageService.getHouseholdFileNames("HAAAAAAA"),
+    ).rejects.toThrow("Failed to list photo files: boom");
   });
 });

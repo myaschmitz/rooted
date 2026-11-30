@@ -66,6 +66,7 @@ const mockSupabaseClient = {
   or: jest.fn(() => mockSupabaseClient),
   order: jest.fn(() => mockSupabaseClient),
   limit: jest.fn(() => mockSupabaseClient),
+  range: jest.fn(() => mockSupabaseClient),
   single: jest.fn(() => Promise.resolve({ data: null, error: null })),
   rpc: jest.fn(() => Promise.resolve({ data: null, error: null })),
   storage: {

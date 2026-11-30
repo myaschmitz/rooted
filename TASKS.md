@@ -48,9 +48,7 @@ Last reviewed: August 1, 2026
 
 ### Reliability and maintainability
 
-- [ ] Drop the leftover, unused `plant_tags_old` table
-- [ ] Drop the unused pre-RLS functions (`generate_household_code`, `get_user_household_id`, `public.is_household_admin`, `is_household_member`, `migrate_existing_data_to_household`)
-- [ ] Decide whether foreign keys to `households` should cascade on delete
+- [ ] Add a "Delete household" control for admins in Settings (`HouseholdService.deleteHousehold()` already removes the household's data and photo files)
 - [ ] Add an offline mutation queue for writes made without a network connection
 - [ ] Define conflict resolution for concurrent household edits
 - [ ] Add backup/restore and data export
