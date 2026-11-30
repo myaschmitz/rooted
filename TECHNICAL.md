@@ -106,16 +106,26 @@ Supabase PostgreSQL is the source of truth. Core tables include:
 - `plants`
 - `events`
 - `plant_photos`
-- `notes`
+- `plant_notes`
 - `tags`
 - `plant_tags`
 - `households`
 - `household_members`
+- `household_member_devices`
 - `activity_log`
 
 Database row-level security enforces household isolation: every policy only matches rows whose `household_id` belongs to a household the signed-in device is linked to (see below). Services also filter by the current `household_id`, which keeps queries narrow but is not what protects the data.
 
-Table and frequently used column names are centralized in `constants/domain.ts`. Schema changes belong in `supabase/migrations/`, and generated database types live in `types/Database.ts`.
+The whole schema is defined in `supabase/migrations/`: `20261130000000_baseline.sql` creates every table, function, trigger, policy, grant, the realtime publication's tables and the private `plant-photos` bucket with its storage policies, and later migrations change it from there. The baseline is a dump of the live dev project, so it keeps some leftovers as they are on the live databases:
+
+- Foreign keys from `plants`, `events`, `plant_photos`, `plant_notes` and `tags` to `households` don't cascade, so a household that still has rows in those tables can't be deleted.
+- `plant_tags_old` (tags from before the many-to-many restructure) still exists. The app doesn't use it, and since `20261130000001` the anon role has no access to it.
+- Functions from before row-level security (`generate_household_code`, `get_user_household_id`, `public.is_household_admin`, `is_household_member`, `migrate_existing_data_to_household`) are still defined. The policies use the `private.*` helpers instead.
+- The `events` table's constraints and indexes still have `care_events_*` names.
+
+When the baseline was taken, prod differed from dev in two places: its `plant_tags` foreign keys to `plants` and `tags` were `ON DELETE CASCADE` (on dev, deleting a tag or plant that was still tagged failed), and it lacked an extra policy dev had on the legacy `plant_tags_old` table. `20261130000001_align_plant_tags_with_prod.sql` gives both projects prod's version and also revokes `anon`'s grants on `plant_tags_old`. Everything else, including storage and the realtime publication, was already the same.
+
+Table and frequently used column names are centralized in `constants/domain.ts`. Schema changes belong in new files in `supabase/migrations/`, and generated database types live in `types/Database.ts`.
 
 ## Household session and authentication
 
@@ -131,7 +141,7 @@ Households have an `id`, which every table's `household_id` refers to and which 
 
 A device belongs to one household at a time. These functions, `validate_household_code` and `regenerate_household_code` are `SECURITY DEFINER`; the policy helpers live in the unexposed `private` schema. The anon role has no table access.
 
-What members can do is enforced in the database: any member reads and writes household data, the activity log is append-only, only admins rename or delete the household and change or remove members, and anyone can leave. Policies and functions are in `supabase/migrations/20261124000000_household_rls_lockdown.sql`.
+What members can do is enforced in the database: any member reads and writes household data, the activity log is append-only, only admins rename or delete the household and change or remove members, and anyone can leave. Policies and functions are in `supabase/migrations/20261130000000_baseline.sql`.
 
 `HouseholdService` also keeps the household session in AsyncStorage:
 
@@ -189,7 +199,7 @@ Supabase Storage is the durable photo store. Native and web services share the s
 
 ### Access
 
-The `plant-photos` bucket is private. File names start with the plant's id (`<plant id>_<timestamp>.jpg`, `<plant id>_event_<event id>_<timestamp>.jpg`, plus `_thumb` variants), and the storage rules use that to find the owning household: a signed-in device can read, upload or delete a file only if the plant belongs to its household. The anon key gets nothing. Rules are in `supabase/migrations/20261130000000_private_photo_storage.sql`.
+The `plant-photos` bucket is private. File names start with the plant's id (`<plant id>_<timestamp>.jpg`, `<plant id>_event_<event id>_<timestamp>.jpg`, plus `_thumb` variants), and the storage rules use that to find the owning household: a signed-in device can read, upload or delete a file only if the plant belongs to its household. The anon key gets nothing. Rules are in `supabase/migrations/20261130000000_baseline.sql`.
 
 The stored URLs don't load on their own. Every `PhotoService` method that returns photos passes them through `PhotoUrlService`, which replaces `file_path` and `thumbnail_path` with signed links (24 hours, one batched request). Links are saved on the device and reused until two hours before they expire, so `expo-image` and the native photo cache, which key on URL, keep their cache hits across refreshes and launches. Code that reads `plant_photos` rows directly (data export, thumbnail generation) signs with `PhotoUrlService.signUrl` before downloading.
 
@@ -279,6 +289,27 @@ npm run db:link:dev
 npm run db:link:prod
 npm run db:push
 ```
+
+`cat supabase/.temp/project-ref` shows which project is linked. Use the Homebrew `supabase` CLI (v2) that the npm scripts call; `npx supabase` pulls v3, which rejects this `config.toml`.
+
+### Database schema and migrations
+
+`supabase/migrations/` rebuilds the whole database. To get a local copy (needs Docker):
+
+```bash
+supabase start      # full local stack; `supabase db start` starts only Postgres
+supabase db reset   # drop the local database and apply every migration again
+```
+
+For a schema change, add a new migration with `supabase migration new <name>`, try it with `supabase db reset`, then `npm run db:push` to dev and, once verified, to prod. Its version must be later than `20261130000001`; a file created before December 1, 2026 gets an earlier timestamp and needs renaming.
+
+`20261130000000_baseline.sql` replaced the 16 earlier migrations (they are in git history before the baseline commit). It reuses the last one's version, so projects that already ran all 16 treat it as applied. Each live project had to drop the other 15 versions from its migration history once, after the baseline was merged:
+
+```bash
+supabase migration repair --status reverted 20240901000000 20240902000000 20240903000000 20240904000000 20241001000000 20241002000000 20241003000000 20241104000000 20260524000000 20260525000000 20260824000000 20260825000000 20261124000000 20261127000000 20261128000000
+```
+
+`migration repair` only edits the history table (`supabase_migrations.schema_migrations`); it runs no schema SQL. Afterwards `supabase migration list` shows `20261130000000` on both sides, and `npm run db:push` applies only the migrations after it (starting with `20261130000001`). Until a project is repaired, `db push` to it stops with "Remote migration versions not found in local migrations directory", which is safe.
 
 Public runtime configuration includes the Supabase URL, anonymous key, environment name, and optional Sentry DSN. Secrets must not be embedded in `EXPO_PUBLIC_` variables.
 

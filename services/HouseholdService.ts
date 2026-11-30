@@ -18,10 +18,10 @@ import {
 } from "../types/Household";
 
 // Each app install signs in to Supabase anonymously, and the database links
-// that auth user to a household member (see
-// supabase/migrations/20261124000000_household_rls_lockdown.sql). Row-level
-// security only returns rows for households the signed-in device is linked
-// to, so every request has to carry that session.
+// that auth user to a household member (see household_member_devices and
+// the private.* functions in supabase/migrations/20261130000000_baseline.sql).
+// Row-level security only returns rows for households the signed-in device
+// is linked to, so every request has to carry that session.
 let signInPromise: Promise<void> | null = null;
 
 export class HouseholdService {
