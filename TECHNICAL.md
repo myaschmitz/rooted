@@ -116,14 +116,15 @@ Supabase PostgreSQL is the source of truth. Core tables include:
 
 Database row-level security enforces household isolation: every policy only matches rows whose `household_id` belongs to a household the signed-in device is linked to (see below). Services also filter by the current `household_id`, which keeps queries narrow but is not what protects the data.
 
-The whole schema is defined in `supabase/migrations/`: `20261130000000_baseline.sql` creates every table, function, trigger, policy, grant, the realtime publication's tables and the private `plant-photos` bucket with its storage policies, and later migrations change it from there. The baseline is a dump of the live dev project, so it keeps some leftovers as they are on the live databases:
+The whole schema is defined in `supabase/migrations/`: `20261130000000_baseline.sql` creates every table, function, trigger, policy, grant, the realtime publication's tables and the private `plant-photos` bucket with its storage policies, and later migrations change it from there. The baseline is a dump of the live dev project as it was. The migrations after it cleaned up what it carried over:
 
-- Foreign keys from `plants`, `events`, `plant_photos`, `plant_notes` and `tags` to `households` don't cascade, so a household that still has rows in those tables can't be deleted.
-- `plant_tags_old` (tags from before the many-to-many restructure) still exists. The app doesn't use it, and since `20261130000001` the anon role has no access to it.
-- Functions from before row-level security (`generate_household_code`, `get_user_household_id`, `public.is_household_admin`, `is_household_member`, `migrate_existing_data_to_household`) are still defined. The policies use the `private.*` helpers instead.
-- The `events` table's constraints and indexes still have `care_events_*` names.
+- `20261130000001_align_plant_tags_with_prod.sql` gave dev prod's cascading `plant_tags` foreign keys and removed an extra policy dev had on the legacy `plant_tags_old` table.
+- `20261130000002_drop_legacy_schema.sql` dropped `plant_tags_old` (tags from before the many-to-many restructure) and the household functions from before row-level security. The policies use the `private.*` helpers.
+- `20261130000003_cascade_household_deletes.sql` made every table that references `households` cascade, so deleting a household deletes all of its data.
 
-When the baseline was taken, prod differed from dev in two places: its `plant_tags` foreign keys to `plants` and `tags` were `ON DELETE CASCADE` (on dev, deleting a tag or plant that was still tagged failed), and it lacked an extra policy dev had on the legacy `plant_tags_old` table. `20261130000001_align_plant_tags_with_prod.sql` gives both projects prod's version and also revokes `anon`'s grants on `plant_tags_old`. Everything else, including storage and the realtime publication, was already the same.
+The `events` table's constraints and indexes still have `care_events_*` names from before it was renamed.
+
+Deleting a household (admins only, `HouseholdService.deleteHousehold()`) removes its photo files from storage first. The database cascade doesn't reach storage, and once the plants are gone the storage policies no longer let anyone delete their files.
 
 Table and frequently used column names are centralized in `constants/domain.ts`. Schema changes belong in new files in `supabase/migrations/`, and generated database types live in `types/Database.ts`.
 
@@ -301,7 +302,7 @@ supabase start      # full local stack; `supabase db start` starts only Postgres
 supabase db reset   # drop the local database and apply every migration again
 ```
 
-For a schema change, add a new migration with `supabase migration new <name>`, try it with `supabase db reset`, then `npm run db:push` to dev and, once verified, to prod. Its version must be later than `20261130000001`; a file created before December 1, 2026 gets an earlier timestamp and needs renaming.
+For a schema change, add a new migration with `supabase migration new <name>`, try it with `supabase db reset`, then `npm run db:push` to dev and, once verified, to prod. Its version must be later than `20261130000003`; a file created before December 1, 2026 gets an earlier timestamp and needs renaming.
 
 `20261130000000_baseline.sql` replaced the 16 earlier migrations (they are in git history before the baseline commit). It reuses the last one's version, so projects that already ran all 16 treat it as applied. Each live project had to drop the other 15 versions from its migration history once, after the baseline was merged:
 

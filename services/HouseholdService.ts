@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DB_TABLES, STORAGE_KEYS } from "../constants/domain";
 import { CacheInvalidationService } from "./CacheInvalidationService";
 import { PhotoUrlService } from "./PhotoUrlService";
+import { PhotoStorageService } from "./PhotoStorageService";
 import {
   Household,
   HouseholdMember,
@@ -473,6 +474,15 @@ export class HouseholdService {
       if (!session?.household_id || session.role !== "admin") {
         throw new Error("Unauthorized: Admin access required");
       }
+
+      // Remove the photo files first. Deleting the household also deletes its
+      // plants and photo rows, but not the files in storage, and once the
+      // plants are gone the storage policies no longer let anyone delete them
+      // (see 20261130000003_cascade_household_deletes.sql).
+      const fileNames = await PhotoStorageService.getHouseholdFileNames(
+        session.household_id,
+      );
+      await PhotoStorageService.removeFiles(fileNames);
 
       const { error } = await supabase
         .from(DB_TABLES.HOUSEHOLDS)

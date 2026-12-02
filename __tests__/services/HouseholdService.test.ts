@@ -8,12 +8,18 @@ const mockSupabase = global.mockSupabaseClient;
 // fresh copy of the module (and of the AsyncStorage mock it uses).
 function load() {
   let HouseholdService: typeof import("../../services/HouseholdService").HouseholdService;
+  let PhotoStorageService: typeof import("../../services/PhotoStorageService").PhotoStorageService;
   let AsyncStorage: any;
   jest.isolateModules(() => {
     HouseholdService = require("../../services/HouseholdService").HouseholdService;
+    PhotoStorageService = require("../../services/PhotoStorageService").PhotoStorageService;
     AsyncStorage = require("@react-native-async-storage/async-storage");
   });
-  return { HouseholdService: HouseholdService!, AsyncStorage };
+  return {
+    HouseholdService: HouseholdService!,
+    PhotoStorageService: PhotoStorageService!,
+    AsyncStorage,
+  };
 }
 
 const storedSession = {
@@ -225,6 +231,63 @@ describe("HouseholdService", () => {
 
       const result = await HouseholdService.validateHouseholdCode("HZZZZZZZ");
       expect(result.valid).toBe(false);
+    });
+  });
+
+  describe("deleteHousehold", () => {
+    beforeEach(() => {
+      for (const method of ["from", "delete", "eq"]) {
+        mockSupabase[method].mockReturnValue(mockSupabase);
+      }
+    });
+
+    it("removes the household's photo files before deleting it", async () => {
+      const { HouseholdService, PhotoStorageService, AsyncStorage } = load();
+      AsyncStorage.getItem.mockResolvedValue(
+        JSON.stringify({ ...storedSession, role: "admin" }),
+      );
+      const calls: string[] = [];
+      jest
+        .spyOn(PhotoStorageService, "getHouseholdFileNames")
+        .mockResolvedValue(["a.jpg", "a_thumb.jpg"]);
+      jest.spyOn(PhotoStorageService, "removeFiles").mockImplementation(async () => {
+        calls.push("removeFiles");
+      });
+      mockSupabase.delete.mockImplementationOnce(() => {
+        calls.push("delete household");
+        return mockSupabase;
+      });
+      mockSupabase._response = { data: null, error: null };
+
+      await HouseholdService.deleteHousehold();
+
+      expect(PhotoStorageService.getHouseholdFileNames).toHaveBeenCalledWith("HAAAAAAA");
+      expect(PhotoStorageService.removeFiles).toHaveBeenCalledWith(["a.jpg", "a_thumb.jpg"]);
+      expect(mockSupabase.from).toHaveBeenCalledWith("households");
+      expect(calls).toEqual(["removeFiles", "delete household"]);
+    });
+
+    it("keeps the household when its photo files can't be removed", async () => {
+      const { HouseholdService, PhotoStorageService, AsyncStorage } = load();
+      AsyncStorage.getItem.mockResolvedValue(
+        JSON.stringify({ ...storedSession, role: "admin" }),
+      );
+      jest.spyOn(PhotoStorageService, "getHouseholdFileNames").mockResolvedValue(["a.jpg"]);
+      jest
+        .spyOn(PhotoStorageService, "removeFiles")
+        .mockRejectedValue(new Error("storage down"));
+
+      await expect(HouseholdService.deleteHousehold()).rejects.toThrow("storage down");
+      expect(mockSupabase.delete).not.toHaveBeenCalled();
+    });
+
+    it("refuses members who aren't admins", async () => {
+      const { HouseholdService, PhotoStorageService, AsyncStorage } = load();
+      AsyncStorage.getItem.mockResolvedValue(JSON.stringify(storedSession));
+      const list = jest.spyOn(PhotoStorageService, "getHouseholdFileNames");
+
+      await expect(HouseholdService.deleteHousehold()).rejects.toThrow("Admin access required");
+      expect(list).not.toHaveBeenCalled();
     });
   });
 });
