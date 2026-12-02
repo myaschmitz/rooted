@@ -1,4 +1,4 @@
-import React, { forwardRef, useRef, useCallback } from 'react';
+import React, { forwardRef, useRef, useCallback, useState } from 'react';
 import {
   ScrollView,
   ScrollViewProps,
@@ -7,8 +7,14 @@ import {
   StyleSheet,
   View,
   TextInput,
+  LayoutChangeEvent,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardAwareScrollView } from '../hooks/useKeyboardAwareScrollView';
+import { useTheme } from '../contexts/ThemeContext';
+import { Spacing } from '../styles/theme';
 
 interface KeyboardAwareScrollViewProps extends ScrollViewProps {
   children: React.ReactNode;
@@ -16,6 +22,12 @@ interface KeyboardAwareScrollViewProps extends ScrollViewProps {
   enableOnAndroid?: boolean;
   keyboardVerticalOffset?: number;
   disableKeyboardAvoidingView?: boolean;
+  /**
+   * Pinned below the scroll view, above the safe area and the keyboard, for a
+   * screen's primary action. The form scrolls behind it; a hairline appears
+   * on its top edge only while there is more content underneath.
+   */
+  footer?: React.ReactNode;
 }
 
 const KeyboardAwareScrollView = forwardRef<ScrollView, KeyboardAwareScrollViewProps>(
@@ -26,16 +38,69 @@ const KeyboardAwareScrollView = forwardRef<ScrollView, KeyboardAwareScrollViewPr
       enableOnAndroid = true,
       keyboardVerticalOffset = Platform.OS === 'ios' ? 100 : 0,
       disableKeyboardAvoidingView = false,
+      footer,
       style,
       contentContainerStyle,
+      onScroll,
+      onContentSizeChange,
+      onLayout,
       ...scrollViewProps
     },
     ref
   ) => {
-    const { scrollViewRef, handleInputFocus, handleInputBlur, handleScroll } = useKeyboardAwareScrollView({
+    const { theme } = useTheme();
+    const insets = useSafeAreaInsets();
+    const footerHeightRef = useRef(0);
+    const {
+      scrollViewRef,
+      handleInputFocus,
+      handleInputBlur,
+      handleScroll,
+      keyboardVisible,
+    } = useKeyboardAwareScrollView({
       extraScrollHeight,
       enableOnAndroid,
+      bottomObstructionRef: footerHeightRef,
     });
+
+    // Whether some of the form is hidden below the visible area, i.e.
+    // scrolling under the footer. Drives the footer's top divider.
+    const metrics = useRef({ offset: 0, content: 0, viewport: 0 });
+    const [contentBelow, setContentBelow] = useState(false);
+    const updateContentBelow = useCallback(() => {
+      if (!footer) return;
+      const { offset, content, viewport } = metrics.current;
+      const below = content - viewport - offset > 1;
+      setContentBelow((prev) => (prev === below ? prev : below));
+    }, [footer]);
+
+    const onScrollCombined = useCallback(
+      (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        handleScroll(event);
+        metrics.current.offset = event.nativeEvent.contentOffset.y;
+        updateContentBelow();
+        onScroll?.(event);
+      },
+      [handleScroll, updateContentBelow, onScroll]
+    );
+
+    const onContentSizeChangeCombined = useCallback(
+      (width: number, height: number) => {
+        metrics.current.content = height;
+        updateContentBelow();
+        onContentSizeChange?.(width, height);
+      },
+      [updateContentBelow, onContentSizeChange]
+    );
+
+    const onLayoutCombined = useCallback(
+      (event: LayoutChangeEvent) => {
+        metrics.current.viewport = event.nativeEvent.layout.height;
+        updateContentBelow();
+        onLayout?.(event);
+      },
+      [updateContentBelow, onLayout]
+    );
 
     // Create a map to store TextInput refs
     const inputRefs = useRef<Map<string, TextInput>>(new Map());
@@ -60,10 +125,16 @@ const KeyboardAwareScrollView = forwardRef<ScrollView, KeyboardAwareScrollViewPr
       <ScrollView
         ref={ref || scrollViewRef}
         style={[styles.scrollView, style]}
-        contentContainerStyle={[styles.contentContainer, contentContainerStyle]}
+        contentContainerStyle={[
+          styles.contentContainer,
+          footer ? styles.contentContainerWithFooter : null,
+          contentContainerStyle,
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
+        onScroll={onScrollCombined}
+        onContentSizeChange={onContentSizeChangeCombined}
+        onLayout={onLayoutCombined}
         scrollEventThrottle={16}
         {...scrollViewProps}
       >
@@ -71,8 +142,36 @@ const KeyboardAwareScrollView = forwardRef<ScrollView, KeyboardAwareScrollViewPr
       </ScrollView>
     );
 
+    const footerContent = footer ? (
+      <View
+        onLayout={(event) => {
+          footerHeightRef.current = event.nativeEvent.layout.height;
+        }}
+        style={[
+          styles.footer,
+          {
+            backgroundColor: theme.colors.background,
+            borderTopColor: contentBelow ? theme.colors.border : 'transparent',
+            // The keyboard covers the home indicator, so the inset only
+            // applies while it is closed.
+            paddingBottom:
+              Spacing.sm + 4 + (keyboardVisible ? 0 : insets.bottom),
+          },
+        ]}
+      >
+        {footer}
+      </View>
+    ) : null;
+
     if (disableKeyboardAvoidingView) {
-      return scrollViewContent;
+      return footer ? (
+        <View style={styles.container}>
+          {scrollViewContent}
+          {footerContent}
+        </View>
+      ) : (
+        scrollViewContent
+      );
     }
 
     return (
@@ -82,6 +181,7 @@ const KeyboardAwareScrollView = forwardRef<ScrollView, KeyboardAwareScrollViewPr
         keyboardVerticalOffset={keyboardVerticalOffset}
       >
         {scrollViewContent}
+        {footerContent}
       </KeyboardAvoidingView>
     );
   }
@@ -176,6 +276,16 @@ const styles = StyleSheet.create({
   contentContainer: {
     flexGrow: 1,
     paddingBottom: 40, // Extra bottom padding for keyboard
+  },
+  // The footer already sits below the content, so only a little breathing
+  // room is needed before it.
+  contentContainerWithFooter: {
+    paddingBottom: 0,
+  },
+  footer: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm + 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });
 
