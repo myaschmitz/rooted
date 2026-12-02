@@ -3,19 +3,32 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useModalContent } from '../contexts/WebModalContext';
 
 /**
- * Returns a dismiss function that closes the modal if inside one,
- * or calls router.back() if navigated normally.
+ * Leaves a screen that has nothing behind it (opened from a link, or after a
+ * refresh) by rebuilding the usual path: My Plants, then the plant if known,
+ * so the plant page gets its own back arrow too.
  */
-export function useModalDismiss() {
+export function leaveToPlant(plantId?: string) {
+  router.replace('/');
+  if (plantId) router.push(`/plant/${plantId}`);
+}
+
+/**
+ * Returns a dismiss function that closes the modal if inside one, or goes
+ * back if navigated normally. With no history to go back to, it falls back
+ * to the plant page (or My Plants) instead of doing nothing.
+ */
+export function useModalDismiss(fallbackPlantId?: string) {
   const { isInModal, closeModal } = useModalContent();
 
   const dismiss = useCallback(() => {
     if (isInModal) {
       closeModal();
-    } else {
+    } else if (router.canGoBack()) {
       router.back();
+    } else {
+      leaveToPlant(fallbackPlantId);
     }
-  }, [isInModal, closeModal]);
+  }, [isInModal, closeModal, fallbackPlantId]);
 
   return dismiss;
 }

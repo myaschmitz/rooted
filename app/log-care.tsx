@@ -34,6 +34,7 @@ import { useGlobalStyles } from "../styles";
 import { useTheme } from "../contexts/ThemeContext";
 import { useCareStyles } from "../styles/CareStyles";
 import { formStyles } from "../styles/FormStyles";
+import { Spacing } from "../styles/theme";
 import KeyboardAwareScrollView from "../components/KeyboardAwareScrollView";
 import { useCreateEvent, useUpdatePlant } from "../hooks/queries";
 import LocationDropdown from "../components/LocationDropdown";
@@ -51,7 +52,7 @@ export default function LogCareScreen() {
   const styles = createStyles(theme);
   const careStyles = useCareStyles();
   const { plantId } = useModalParams<{ plantId: string }>();
-  const dismiss = useModalDismiss();
+  const dismiss = useModalDismiss(plantId);
   const modalReplace = useModalReplace();
   const { showAlert } = useAlert();
   const createEventMutation = useCreateEvent();
@@ -80,6 +81,7 @@ export default function LogCareScreen() {
   const [takingPhoto, setTakingPhoto] = useState(false);
   const [pickingPhotos, setPickingPhotos] = useState(false);
   const [photosExpanded, setPhotosExpanded] = useState(false);
+  const [notesExpanded, setNotesExpanded] = useState(false);
   const [newLocation, setNewLocation] = useState("");
 
   useEffect(() => {
@@ -282,20 +284,32 @@ export default function LogCareScreen() {
         <KeyboardAwareScrollView
           extraScrollHeight={100}
           keyboardVerticalOffset={100}
+          footer={
+            <TouchableOpacity
+              style={[styles.saveButton, saving && globalStyles.buttonDisabled]}
+              onPress={handleSave}
+              disabled={saving}
+              accessibilityRole="button"
+            >
+              <Text style={globalStyles.buttonText}>
+                {saving ? "Logging Event..." : "Log Event"}
+              </Text>
+            </TouchableOpacity>
+          }
         >
-          <View style={globalStyles.form}>
+          <View style={styles.form}>
             {/* Plant Info */}
             {plant && (
               <View style={styles.plantInfo}>
                 <Text style={styles.plantName}>{plant.name}</Text>
-                <Text style={styles.plantType}>{plant.type}</Text>
+                {plant.type ? (
+                  <Text style={styles.plantType}>{plant.type}</Text>
+                ) : null}
               </View>
             )}
 
-            {/* Event Type Selection */}
-            <View style={globalStyles.inputGroup}>
-              <Text style={globalStyles.label}>Event Type</Text>
-
+            {/* Event Type Selection (the Care / Events tabs label it) */}
+            <View style={styles.group}>
               {/* Tabs */}
               <View style={styles.tabContainer}>
                 <TouchableOpacity
@@ -400,7 +414,7 @@ export default function LogCareScreen() {
             </View>
 
             {/* Date and Time */}
-            <View style={globalStyles.inputGroup}>
+            <View style={styles.group}>
               <View style={styles.whenHeader}>
                 <Text style={[globalStyles.label, styles.whenLabel]}>When</Text>
                 <TouchableOpacity
@@ -432,7 +446,7 @@ export default function LogCareScreen() {
 
             {/* Fertilizer Options (only show for fertilize/fertigate) */}
             {showFertilizerOptions && (
-              <View style={globalStyles.inputGroup}>
+              <View style={styles.group}>
                 <Text style={globalStyles.label}>Fertilizer Strength</Text>
                 <View style={styles.strengthContainer}>
                   {["1/4", "1/2", "1x", "1.5x", "2x"].map((strength) => (
@@ -466,7 +480,7 @@ export default function LogCareScreen() {
 
             {/* Pest Severity (only show for pest_spotted) */}
             {showPestSeverity && (
-              <View style={globalStyles.inputGroup}>
+              <View style={styles.group}>
                 <Text style={globalStyles.label}>
                   Pest Severity (1-10 scale)
                 </Text>
@@ -512,7 +526,7 @@ export default function LogCareScreen() {
 
             {/* Relocation - new location picker */}
             {eventType === "relocation" && (
-              <View style={globalStyles.inputGroup}>
+              <View style={styles.group}>
                 <Text style={globalStyles.label}>New Location *</Text>
                 {plant?.location ? (
                   <Text style={globalStyles.sublabel}>
@@ -528,12 +542,21 @@ export default function LogCareScreen() {
             )}
 
             {/* Photos */}
-            <View style={[globalStyles.inputGroup, styles.photosSection]}>
+            <View
+              style={[
+                styles.collapsible,
+                photosExpanded && styles.collapsibleExpanded,
+              ]}
+            >
               <TouchableOpacity
-                style={styles.photosSectionHeader}
+                style={styles.collapsibleHeader}
                 onPress={() => setPhotosExpanded(!photosExpanded)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: photosExpanded }}
               >
-                <Text style={globalStyles.label}>Photos (Optional)</Text>
+                <Text style={[globalStyles.label, styles.collapsibleLabel]}>
+                  Photos (Optional)
+                </Text>
                 {photosExpanded ? (
                   <ChevronDown size={18} color={theme.colors.textSecondary} />
                 ) : (
@@ -679,30 +702,47 @@ export default function LogCareScreen() {
               )}
             </View>
 
-            {/* Notes */}
-            <View style={[globalStyles.inputGroup, styles.notesSection]}>
-              <Text style={globalStyles.label}>Notes</Text>
-              <TextInput
-                style={globalStyles.inputTextArea}
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Additional notes about this event..."
-                multiline
-                numberOfLines={2}
-                textAlignVertical="top"
-              />
-            </View>
-
-            {/* Save Button */}
-            <TouchableOpacity
-              style={[styles.saveButton, saving && globalStyles.buttonDisabled]}
-              onPress={handleSave}
-              disabled={saving}
+            {/* Notes (collapsed like Photos until asked for) */}
+            <View
+              style={[
+                styles.collapsible,
+                notesExpanded && styles.collapsibleExpanded,
+              ]}
             >
-              <Text style={globalStyles.buttonText}>
-                {saving ? "Logging Event..." : "Log Event"}
-              </Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.collapsibleHeader}
+                onPress={() => setNotesExpanded(!notesExpanded)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: notesExpanded }}
+              >
+                <Text style={[globalStyles.label, styles.collapsibleLabel]}>
+                  Notes (Optional)
+                </Text>
+                {notesExpanded ? (
+                  <ChevronDown size={18} color={theme.colors.textSecondary} />
+                ) : (
+                  <ChevronRight size={18} color={theme.colors.textSecondary} />
+                )}
+              </TouchableOpacity>
+
+              {notesExpanded ? (
+                <TextInput
+                  style={[globalStyles.inputTextArea, styles.notesInput]}
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder="Additional notes about this event..."
+                  multiline
+                  numberOfLines={2}
+                  textAlignVertical="top"
+                  autoFocus
+                />
+              ) : notes.trim() ? (
+                // Collapsing keeps the note; show it so it isn't forgotten.
+                <Text style={styles.notesPreview} numberOfLines={1}>
+                  {notes.trim()}
+                </Text>
+              ) : null}
+            </View>
           </View>
         </KeyboardAwareScrollView>
 
@@ -782,11 +822,14 @@ export default function LogCareScreen() {
 
 const createStyles = (theme) =>
   StyleSheet.create({
-    plantInfo: { marginBottom: 20, alignItems: 'center', gap: 2 },
+    // Tighter than the shared form so the usual case fits above the footer.
+    form: { ...formStyles(theme).form, paddingTop: Spacing.base, paddingBottom: 0 },
+    group: { marginBottom: Spacing.base },
+    plantInfo: { marginBottom: Spacing.sm + 4, alignItems: 'center', gap: 2 },
     plantName: { fontSize: 20, fontWeight: '700', color: theme.colors.text },
     plantType: { fontSize: 14, color: theme.colors.textSecondary },
-    careTypeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
-    careTypeOption: { ...formStyles(theme).tile, width: '31.5%' },
+    careTypeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: Spacing.sm },
+    careTypeOption: { ...formStyles(theme).tile, width: '31.5%', paddingVertical: Spacing.sm },
     careTypeOptionSelected: formStyles(theme).tileSelected,
     careTypeOptionLink: {
       borderStyle: "dashed",
@@ -799,7 +842,7 @@ const createStyles = (theme) =>
     },
     careTypeText: formStyles(theme).tileText,
     careTypeTextSelected: formStyles(theme).tileTextSelected,
-    saveButton: { ...formStyles(theme).primaryButton, marginTop: 12 },
+    saveButton: formStyles(theme).primaryButton,
     tabContainer: formStyles(theme).segmented,
     tab: formStyles(theme).segment,
     tabActive: formStyles(theme).segmentActive,
@@ -816,8 +859,8 @@ const createStyles = (theme) =>
     strengthOptionSelected: formStyles(theme).chipSelected,
     strengthText: formStyles(theme).chipText,
     strengthTextSelected: formStyles(theme).chipTextSelected,
-    photoActionContainer: { flexDirection: 'row', gap: 8, marginTop: 4, marginBottom: 12 },
-    photoActionButton: { flex: 1, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.borderLight, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
+    photoActionContainer: { flexDirection: 'row', gap: 8, marginTop: 4, marginBottom: 4 },
+    photoActionButton: { flex: 1, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.borderLight, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
     photoActionText: { fontSize: 13, color: theme.colors.textSecondary, fontWeight: '500', textAlign: 'center' },
     photoActionButtonDisabled: {
       opacity: 0.6,
@@ -884,16 +927,21 @@ const createStyles = (theme) =>
       paddingVertical: 40,
     },
     emptyPhotoText: formStyles(theme).empty,
-    notesSection: {
-      marginTop: 6,
+    notesInput: { minHeight: 76 },
+    // Photos and Notes start collapsed. The 44px header carries its own
+    // padding, so pull it into the gap above.
+    collapsible: {
+      marginTop: -(Spacing.xs + 2),
+      marginBottom: Spacing.xs,
     },
-    photosSection: {
-      marginBottom: 2,
-    },
-    photosSectionHeader: {
+    // A full-height tap target that doubles as the section's label.
+    collapsibleHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      paddingVertical: 4,
+      minHeight: 44,
     },
+    collapsibleExpanded: { marginBottom: Spacing.base },
+    collapsibleLabel: { marginBottom: 0 },
+    notesPreview: { ...formStyles(theme).helper, marginTop: -Spacing.xs, marginBottom: Spacing.sm, marginLeft: 2 },
   });

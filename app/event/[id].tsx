@@ -33,7 +33,11 @@ export default function EventDetailScreen() {
   const deleteEvent = useDeleteEvent();
 
   const onEdit = () => {
-    if (!openModal("edit-care-event", { id })) router.push(`/edit-care-event?id=${id}`);
+    if (!openModal("edit-care-event", { id }))
+      router.push(
+        `/edit-care-event?id=${id}` +
+          (event?.plant_id ? `&plantId=${event.plant_id}` : ""),
+      );
   };
 
   const onDelete = () => {

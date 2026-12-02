@@ -130,7 +130,7 @@ export default function PlantEventsSection({
 
   const editEvent = (event: Event) => {
     if (!openModal("edit-care-event", { id: event.id }))
-      router.push(`/edit-care-event?id=${event.id}`);
+      router.push(`/edit-care-event?id=${event.id}&plantId=${event.plant_id}`);
   };
 
   return (

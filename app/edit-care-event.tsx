@@ -25,6 +25,7 @@ import {
 import { useTheme } from "../contexts/ThemeContext";
 import { useCareStyles } from "../styles/CareStyles";
 import { formStyles } from "../styles/FormStyles";
+import { Spacing } from "../styles/theme";
 import KeyboardAwareScrollView from "../components/KeyboardAwareScrollView";
 import { useUpdateEvent } from "../hooks/queries";
 import WebContainer from "../components/WebContainer";
@@ -36,9 +37,10 @@ export default function EditCareEventScreen() {
   const { showAlert } = useAlert();
   const careStyles = useCareStyles();
   const { id } = useModalParams<{ id: string }>();
-  const dismiss = useModalDismiss();
   const updateEventMutation = useUpdateEvent();
   const [event, setEvent] = useState<Event | null>(null);
+  // Back to this event's plant if there's no screen behind this one.
+  const dismiss = useModalDismiss(event?.plant_id);
   const [eventType, setEventType] = useState<CareEventType>("water");
   const [eventDate, setEventDate] = useState(new Date());
   const [notes, setNotes] = useState("");
@@ -310,12 +312,22 @@ export default function EditCareEventScreen() {
         <KeyboardAwareScrollView
           extraScrollHeight={100}
           keyboardVerticalOffset={100}
+          footer={
+            <TouchableOpacity
+              style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+              onPress={handleSave}
+              disabled={saving}
+              accessibilityRole="button"
+            >
+              <Text style={styles.saveButtonText}>
+                {saving ? "Updating..." : "Update Event"}
+              </Text>
+            </TouchableOpacity>
+          }
         >
           <View style={styles.form}>
-            {/* Event Type */}
+            {/* Event Type (the Care / Events tabs label it) */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Event Type</Text>
-
               {/* Tabs */}
               <View style={styles.tabContainer}>
                 <TouchableOpacity
@@ -633,21 +645,10 @@ export default function EditCareEventScreen() {
                 onChangeText={setNotes}
                 placeholder="Any additional notes about this event..."
                 multiline
-                numberOfLines={4}
+                numberOfLines={3}
                 textAlignVertical="top"
               />
             </View>
-
-            {/* Save Button */}
-            <TouchableOpacity
-              style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-              onPress={handleSave}
-              disabled={saving}
-            >
-              <Text style={styles.saveButtonText}>
-                {saving ? "Updating..." : "Update Event"}
-              </Text>
-            </TouchableOpacity>
           </View>
         </KeyboardAwareScrollView>
 
@@ -732,11 +733,12 @@ export default function EditCareEventScreen() {
 const createStyles = (theme: any) =>
   StyleSheet.create({
     container: formStyles(theme).screen,
-    form: formStyles(theme).form,
-    inputGroup: formStyles(theme).inputGroup,
+    // Tighter than the shared form so the usual case fits above the footer.
+    form: { ...formStyles(theme).form, paddingTop: Spacing.base, paddingBottom: 0 },
+    inputGroup: { marginBottom: Spacing.base },
     label: formStyles(theme).label,
     input: formStyles(theme).input,
-    notesInput: { minHeight: 104, textAlignVertical: 'top' },
+    notesInput: { minHeight: 76, textAlignVertical: 'top' },
     optionsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     optionButton: { ...formStyles(theme).chip, flexDirection: 'row' },
     optionButtonSelected: formStyles(theme).chipSelected,
@@ -746,7 +748,7 @@ const createStyles = (theme: any) =>
     },
     optionText: formStyles(theme).chipText,
     optionTextSelected: formStyles(theme).chipTextSelected,
-    saveButton: { ...formStyles(theme).primaryButton, marginTop: 12 },
+    saveButton: formStyles(theme).primaryButton,
     saveButtonDisabled: formStyles(theme).buttonDisabled,
     saveButtonText: formStyles(theme).primaryButtonText,
     sublabel: formStyles(theme).sublabel,
@@ -767,16 +769,16 @@ const createStyles = (theme: any) =>
     tabActive: formStyles(theme).segmentActive,
     tabText: formStyles(theme).segmentText,
     tabTextActive: formStyles(theme).segmentTextActive,
-    careTypeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
-    careTypeOption: { ...formStyles(theme).tile, width: '31.5%' },
+    careTypeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: Spacing.sm },
+    careTypeOption: { ...formStyles(theme).tile, width: '31.5%', paddingVertical: Spacing.sm },
     careTypeOptionSelected: formStyles(theme).tileSelected,
     careTypeText: formStyles(theme).tileText,
     careTypeTextSelected: formStyles(theme).tileTextSelected,
-    photoActionContainer: { flexDirection: 'row', gap: 8, marginTop: 4, marginBottom: 12 },
-    photoActionButton: { flex: 1, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.borderLight, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
+    photoActionContainer: { flexDirection: 'row', gap: 8 },
+    photoActionButton: { flex: 1, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.borderLight, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
     photoActionText: { fontSize: 13, color: theme.colors.textSecondary, fontWeight: '500', textAlign: 'center' },
     existingPhotosContainer: {
-      marginBottom: 16,
+      marginTop: 8,
     },
     existingPhotosLabel: { fontSize: 13, color: theme.colors.textSecondary, fontWeight: '500', marginBottom: 4 },
     existingPhotosScroll: {
@@ -790,7 +792,6 @@ const createStyles = (theme: any) =>
     existingPhotoImage: { width: 80, height: 80, borderRadius: 12, backgroundColor: theme.colors.surface },
     selectedPhotosContainer: {
       marginTop: 8,
-      paddingTop: 12,
     },
     selectedPhotosLabel: { fontSize: 13, color: theme.colors.textSecondary, fontWeight: '500', marginBottom: 4 },
     selectedPhotosScroll: {

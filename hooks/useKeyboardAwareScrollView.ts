@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, MutableRefObject } from 'react';
 import { 
   Keyboard, 
   ScrollView, 
@@ -11,6 +11,12 @@ import {
 interface KeyboardAwareScrollViewConfig {
   extraScrollHeight?: number;
   enableOnAndroid?: boolean;
+  /**
+   * Height of anything pinned between the scroll view and the keyboard (a
+   * footer button, say). A focused input counts as hidden once it reaches
+   * this band, not only once it reaches the keyboard.
+   */
+  bottomObstructionRef?: MutableRefObject<number>;
 }
 
 export function useKeyboardAwareScrollView(
@@ -25,6 +31,7 @@ export function useKeyboardAwareScrollView(
   const {
     extraScrollHeight = 80,
     enableOnAndroid = true,
+    bottomObstructionRef,
   } = config;
 
   // Track current scroll position
@@ -73,7 +80,8 @@ export function useKeyboardAwareScrollView(
     currentlyFocusedInput.current.measureInWindow((x, y, width, height) => {
       const screenHeight = Dimensions.get('window').height;
       const inputBottomY = y + height;
-      const keyboardTopY = screenHeight - keyboardHeight;
+      const keyboardTopY =
+        screenHeight - keyboardHeight - (bottomObstructionRef?.current ?? 0);
       
       // Calculate how much the input is covered by keyboard
       const overlap = inputBottomY - keyboardTopY;
