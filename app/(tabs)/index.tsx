@@ -467,9 +467,24 @@ export default function HomeScreen() {
             <Leaf size={22} color={theme.colors.primary} />
             <Text style={styles.pageTitle}>My Plants</Text>
           </View>
-          <Text style={styles.plantCount}>
-            {plants.length} plant{plants.length !== 1 ? "s" : ""}
-          </Text>
+          <View style={styles.pageHeaderRight}>
+            <Text style={styles.plantCount}>
+              {plants.length} plant{plants.length !== 1 ? "s" : ""}
+            </Text>
+            {plants.length > 0 && (
+              <TouchableOpacity
+                style={styles.pageAddButton}
+                onPress={() =>
+                  openModal("add-plant") || router.navigate("/add-plant")
+                }
+                accessibilityRole="button"
+                accessibilityLabel="Add plant"
+              >
+                <Plus size={16} color={theme.colors.text} />
+                <Text style={styles.pageAddButtonText}>Add plant</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       )}
 
@@ -862,8 +877,8 @@ export default function HomeScreen() {
                 />
               )}
 
-              {/* FAB for adding plants or batch care */}
-              {batchModeEnabled && selectedPlants.size > 0 ? (
+              {/* Batch care pill (adding plants lives in the header) */}
+              {batchModeEnabled && selectedPlants.size > 0 && (
                 <TouchableOpacity
                   style={styles.batchFab}
                   onPress={() => setShowCareModal(true)}
@@ -873,17 +888,6 @@ export default function HomeScreen() {
                   <Text style={styles.batchFabText}>
                     Log event · {selectedPlants.size}
                   </Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={styles.fab}
-                  onPress={() =>
-                    openModal("add-plant") || router.navigate("/add-plant")
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel="Add plant"
-                >
-                  <Plus size={26} color={theme.colors.textOnPrimary} />
                 </TouchableOpacity>
               )}
             </>
