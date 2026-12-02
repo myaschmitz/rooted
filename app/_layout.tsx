@@ -13,6 +13,7 @@ import { useRefreshOnAppResume } from "../hooks/useRefreshOnAppResume";
 import { WebModalProvider } from "../contexts/WebModalContext";
 import { AlertProvider } from "../contexts/AlertContext";
 import { VercelAnalytics } from "../components/VercelAnalytics";
+import HeaderFallbackBack from "../components/HeaderFallbackBack";
 import { MonitoringService } from "../services/MonitoringService";
 
 MonitoringService.init();
@@ -36,6 +37,24 @@ const queryClient = new QueryClient({
 
 // Set the query client for cache invalidation service
 CacheInvalidationService.setDefaultQueryClient(queryClient);
+
+/**
+ * When a form is the first screen in the stack (opened from a link, or after
+ * a refresh on web), the header has no back arrow. Supply one that leads to
+ * the form's plant instead.
+ */
+function fallbackBackOptions(
+  navigation: { canGoBack: () => boolean },
+  route: { params?: object },
+) {
+  if (navigation.canGoBack()) return {};
+  const plantId = (route.params as { plantId?: string } | undefined)?.plantId;
+  return {
+    headerLeft: ({ tintColor }: { tintColor?: string }) => (
+      <HeaderFallbackBack tintColor={tintColor} plantId={plantId} />
+    ),
+  };
+}
 
 function ThemedStack() {
   const { theme } = useTheme();
@@ -99,17 +118,19 @@ function ThemedStack() {
         />
         <Stack.Screen
           name="log-care"
-          options={{
+          options={({ navigation, route }) => ({
             title: "Log Event",
             headerBackTitle: "Back",
-          }}
+            ...fallbackBackOptions(navigation, route),
+          })}
         />
         <Stack.Screen
           name="edit-care-event"
-          options={{
+          options={({ navigation, route }) => ({
             title: "Edit Event",
             headerBackTitle: "Back",
-          }}
+            ...fallbackBackOptions(navigation, route),
+          })}
         />
         <Stack.Screen
           name="event/[id]"

@@ -52,7 +52,7 @@ export default function LogCareScreen() {
   const styles = createStyles(theme);
   const careStyles = useCareStyles();
   const { plantId } = useModalParams<{ plantId: string }>();
-  const dismiss = useModalDismiss();
+  const dismiss = useModalDismiss(plantId);
   const modalReplace = useModalReplace();
   const { showAlert } = useAlert();
   const createEventMutation = useCreateEvent();

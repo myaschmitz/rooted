@@ -37,9 +37,10 @@ export default function EditCareEventScreen() {
   const { showAlert } = useAlert();
   const careStyles = useCareStyles();
   const { id } = useModalParams<{ id: string }>();
-  const dismiss = useModalDismiss();
   const updateEventMutation = useUpdateEvent();
   const [event, setEvent] = useState<Event | null>(null);
+  // Back to this event's plant if there's no screen behind this one.
+  const dismiss = useModalDismiss(event?.plant_id);
   const [eventType, setEventType] = useState<CareEventType>("water");
   const [eventDate, setEventDate] = useState(new Date());
   const [notes, setNotes] = useState("");
