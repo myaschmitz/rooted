@@ -3,7 +3,8 @@ import { View, Text, Pressable, Modal, StyleSheet, Platform } from 'react-native
 import { CalendarDays, Clock, Check } from 'lucide-react-native';
 import dayjs from 'dayjs';
 import { useTheme, Theme } from '../../contexts/ThemeContext';
-import { DATE_FORMATS, DateFormatValue, TimeFormatValue } from '../../hooks/useSettings';
+import { TimeFormatValue } from '../../hooks/useSettings';
+import { DATE_FORMATS, DateFormatValue } from '../../constants/dateFormats';
 import { Spacing, Typography, BorderRadius } from '../../styles/theme';
 import { SettingsGroup, SettingsRow, SegmentedControl } from './SettingsList';
 

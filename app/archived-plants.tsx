@@ -14,12 +14,15 @@ import { useAlert } from "../contexts/AlertContext";
 import { useArchivedPlants, useRestorePlant } from "../hooks/queries";
 import WebContainer from "../components/WebContainer";
 import { Plant } from "../types/Plant";
+import { useDateFormat } from "../hooks/useDateFormat";
+import { formatDateAs } from "../constants/dateFormats";
 
 export default function ArchivedPlantsScreen() {
   const { theme } = useTheme();
   const { showAlert } = useAlert();
   const { data: archivedPlants, isLoading } = useArchivedPlants();
   const restoreMutation = useRestorePlant();
+  const dateFormat = useDateFormat();
   const styles = createStyles(theme);
 
   const handleRestore = (plant: Plant) => {
@@ -53,7 +56,7 @@ export default function ArchivedPlantsScreen() {
         )}
         {item.archived_at && (
           <Text style={styles.archivedDate}>
-            Archived {new Date(item.archived_at).toLocaleDateString()}
+            Archived {formatDateAs(item.archived_at, dateFormat)}
           </Text>
         )}
       </View>

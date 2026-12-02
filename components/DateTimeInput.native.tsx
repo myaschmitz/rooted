@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import dayjs from 'dayjs';
 import { useTheme } from '../contexts/ThemeContext';
 import { DateTimeService } from '../services/DateTimeService';
+import { useDateFormat } from '../hooks/useDateFormat';
 import { formStyles } from '../styles/FormStyles';
 
 interface DateTimeInputProps {
@@ -35,11 +36,10 @@ export default function DateTimeInput({
 
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
-  const [dateFormat, setDateFormat] = useState('MM/DD/YYYY');
+  const dateFormat = useDateFormat();
   const [timeFormat, setTimeFormat] = useState('12');
 
   useEffect(() => {
-    DateTimeService.getDateFormat().then(setDateFormat);
     DateTimeService.getTimeFormat().then(setTimeFormat);
   }, []);
 
