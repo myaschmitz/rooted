@@ -81,6 +81,7 @@ export default function LogCareScreen() {
   const [takingPhoto, setTakingPhoto] = useState(false);
   const [pickingPhotos, setPickingPhotos] = useState(false);
   const [photosExpanded, setPhotosExpanded] = useState(false);
+  const [notesExpanded, setNotesExpanded] = useState(false);
   const [newLocation, setNewLocation] = useState("");
 
   useEffect(() => {
@@ -299,12 +300,12 @@ export default function LogCareScreen() {
           <View style={styles.form}>
             {/* Plant Info */}
             {plant && (
-              <Text style={styles.plantInfo}>
+              <View style={styles.plantInfo}>
                 <Text style={styles.plantName}>{plant.name}</Text>
                 {plant.type ? (
-                  <Text style={styles.plantType}>{`  ·  ${plant.type}`}</Text>
+                  <Text style={styles.plantType}>{plant.type}</Text>
                 ) : null}
-              </Text>
+              </View>
             )}
 
             {/* Event Type Selection (the Care / Events tabs label it) */}
@@ -543,17 +544,17 @@ export default function LogCareScreen() {
             {/* Photos */}
             <View
               style={[
-                styles.photosSection,
-                photosExpanded && styles.photosSectionExpanded,
+                styles.collapsible,
+                photosExpanded && styles.collapsibleExpanded,
               ]}
             >
               <TouchableOpacity
-                style={styles.photosSectionHeader}
+                style={styles.collapsibleHeader}
                 onPress={() => setPhotosExpanded(!photosExpanded)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: photosExpanded }}
               >
-                <Text style={[globalStyles.label, styles.photosLabel]}>
+                <Text style={[globalStyles.label, styles.collapsibleLabel]}>
                   Photos (Optional)
                 </Text>
                 {photosExpanded ? (
@@ -701,18 +702,46 @@ export default function LogCareScreen() {
               )}
             </View>
 
-            {/* Notes */}
-            <View style={styles.group}>
-              <Text style={globalStyles.label}>Notes</Text>
-              <TextInput
-                style={[globalStyles.inputTextArea, styles.notesInput]}
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Additional notes about this event..."
-                multiline
-                numberOfLines={2}
-                textAlignVertical="top"
-              />
+            {/* Notes (collapsed like Photos until asked for) */}
+            <View
+              style={[
+                styles.collapsible,
+                notesExpanded && styles.collapsibleExpanded,
+              ]}
+            >
+              <TouchableOpacity
+                style={styles.collapsibleHeader}
+                onPress={() => setNotesExpanded(!notesExpanded)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: notesExpanded }}
+              >
+                <Text style={[globalStyles.label, styles.collapsibleLabel]}>
+                  Notes (Optional)
+                </Text>
+                {notesExpanded ? (
+                  <ChevronDown size={18} color={theme.colors.textSecondary} />
+                ) : (
+                  <ChevronRight size={18} color={theme.colors.textSecondary} />
+                )}
+              </TouchableOpacity>
+
+              {notesExpanded ? (
+                <TextInput
+                  style={[globalStyles.inputTextArea, styles.notesInput]}
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder="Additional notes about this event..."
+                  multiline
+                  numberOfLines={2}
+                  textAlignVertical="top"
+                  autoFocus
+                />
+              ) : notes.trim() ? (
+                // Collapsing keeps the note; show it so it isn't forgotten.
+                <Text style={styles.notesPreview} numberOfLines={1}>
+                  {notes.trim()}
+                </Text>
+              ) : null}
             </View>
           </View>
         </KeyboardAwareScrollView>
@@ -796,7 +825,7 @@ const createStyles = (theme) =>
     // Tighter than the shared form so the usual case fits above the footer.
     form: { ...formStyles(theme).form, paddingTop: Spacing.base, paddingBottom: 0 },
     group: { marginBottom: Spacing.base },
-    plantInfo: { marginBottom: Spacing.sm + 4, textAlign: 'center' },
+    plantInfo: { marginBottom: Spacing.sm + 4, alignItems: 'center', gap: 2 },
     plantName: { fontSize: 20, fontWeight: '700', color: theme.colors.text },
     plantType: { fontSize: 14, color: theme.colors.textSecondary },
     careTypeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: Spacing.sm },
@@ -899,18 +928,20 @@ const createStyles = (theme) =>
     },
     emptyPhotoText: formStyles(theme).empty,
     notesInput: { minHeight: 76 },
-    // The 44px header carries its own padding, so pull it into the gap above.
-    photosSection: {
+    // Photos and Notes start collapsed. The 44px header carries its own
+    // padding, so pull it into the gap above.
+    collapsible: {
       marginTop: -(Spacing.xs + 2),
       marginBottom: Spacing.xs,
     },
     // A full-height tap target that doubles as the section's label.
-    photosSectionHeader: {
+    collapsibleHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
       minHeight: 44,
     },
-    photosSectionExpanded: { marginBottom: Spacing.base },
-    photosLabel: { marginBottom: 0 },
+    collapsibleExpanded: { marginBottom: Spacing.base },
+    collapsibleLabel: { marginBottom: 0 },
+    notesPreview: { ...formStyles(theme).helper, marginTop: -Spacing.xs, marginBottom: Spacing.sm, marginLeft: 2 },
   });
