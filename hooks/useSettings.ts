@@ -5,19 +5,17 @@ import { PlantService } from '../services/PlantService';
 import { EventService } from '../services/EventService';
 import { PhotoService } from '../services/PhotoService';
 import { DataExportService } from '../services/DataExportService';
-
-export const DATE_FORMATS = [
-  { label: 'MM/DD/YYYY', value: 'MM/DD/YYYY' },
-  { label: 'DD/MM/YYYY', value: 'DD/MM/YYYY' },
-  { label: 'YYYY/MM/DD', value: 'YYYY/MM/DD' },
-] as const;
+import {
+  DEFAULT_DATE_FORMAT,
+  DateFormatValue,
+  resolveDateFormat,
+} from '../constants/dateFormats';
 
 export const TIME_FORMATS = [
   { label: '12-hour (AM/PM)', value: '12' },
   { label: '24-hour', value: '24' },
 ] as const;
 
-export type DateFormatValue = (typeof DATE_FORMATS)[number]['value'];
 export type TimeFormatValue = (typeof TIME_FORMATS)[number]['value'];
 
 export interface UseSettingsReturn {
@@ -34,7 +32,7 @@ export interface UseSettingsReturn {
 
 export const useSettings = (): UseSettingsReturn => {
   const { showAlert } = useAlert();
-  const [dateFormat, setDateFormatState] = useState<DateFormatValue>('MM/DD/YYYY');
+  const [dateFormat, setDateFormatState] = useState<DateFormatValue>(DEFAULT_DATE_FORMAT);
   const [timeFormat, setTimeFormatState] = useState<TimeFormatValue>('12');
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -47,9 +45,7 @@ export const useSettings = (): UseSettingsReturn => {
           AsyncStorage.getItem('timeFormat'),
         ]);
 
-        if (savedDateFormat) {
-          setDateFormatState(savedDateFormat as DateFormatValue);
-        }
+        setDateFormatState(resolveDateFormat(savedDateFormat));
         if (savedTimeFormat) {
           setTimeFormatState(savedTimeFormat as TimeFormatValue);
         }
@@ -123,7 +119,7 @@ export const useSettings = (): UseSettingsReturn => {
       await PlantService.deleteAllPlants();
       await AsyncStorage.clear();
 
-      setDateFormatState('MM/DD/YYYY');
+      setDateFormatState(DEFAULT_DATE_FORMAT);
       setTimeFormatState('12');
 
       showAlert('Success', 'All data has been deleted successfully.');

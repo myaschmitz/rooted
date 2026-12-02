@@ -3,10 +3,8 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Pressable,
   ScrollView,
   StyleSheet,
-  Platform,
 } from "react-native";
 import { Image } from "expo-image";
 import dayjs from "dayjs";
@@ -15,30 +13,20 @@ import {
   ChevronDown,
   SquarePen,
   Trash2,
-  X,
   CircleDot,
 } from "lucide-react-native";
 import { router } from "expo-router";
 import { Event, PlantPhoto } from "../../types/Plant";
 import { usePlants } from "../../hooks/queries";
 import { isGeneratedPropagationNote } from "../../constants/propagation";
-import {
-  getCareTypeByType,
-  CareEventType,
-  CARE_ACTIONS,
-} from "../../constants/careTypes";
+import { getCareTypeByType, CareEventType } from "../../constants/careTypes";
 import { useWebModal } from "../../contexts/WebModalContext";
 import { PhotoService } from "../../services/PhotoService";
 import { useTheme, Theme } from "../../contexts/ThemeContext";
 import { BaseColors, Spacing, Typography, BorderRadius } from "../../styles/theme";
 import { TextSkeleton } from "../Skeleton";
 import ActionMenu from "../ActionMenu";
-import {
-  computeCareStats,
-  daysSincePreviousSameType,
-  formatDays,
-  sortNewestFirst,
-} from "../../utils/eventHistory";
+import { sortNewestFirst } from "../../utils/eventHistory";
 
 interface FormattedDate {
   date: string;
@@ -56,7 +44,6 @@ interface PlantEventsSectionProps {
 }
 
 const INITIAL_VISIBLE = 8;
-const RECENT_STRIP_LENGTH = 16;
 const ICON_SIZE = 30;
 
 const getPestSeverityColor = (severity: number): string => {
@@ -80,8 +67,6 @@ const formatEventTypeTitle = (eventType: string): string =>
 /** Hex color + alpha suffix for soft tinted backgrounds. */
 const tint = (color: string, alpha = "1F") => `${color}${alpha}`;
 
-const CARE_ACTION_TYPES = new Set(CARE_ACTIONS.map((c) => c.type));
-
 export default function PlantEventsSection({
   events,
   eventPhotos,
@@ -94,7 +79,6 @@ export default function PlantEventsSection({
   const { openModal } = useWebModal();
   const { data: plants = [] } = usePlants();
   const styles = createStyles(theme);
-  const [filter, setFilter] = useState<CareEventType | null>(null);
   const [expanded, setExpanded] = useState(false);
 
   const plantNames = useMemo(
@@ -103,15 +87,8 @@ export default function PlantEventsSection({
   );
 
   const sorted = useMemo(() => sortNewestFirst(events), [events]);
-  const stats = useMemo(() => computeCareStats(sorted, CARE_ACTION_TYPES), [sorted]);
-  const sinceLast = useMemo(() => daysSincePreviousSameType(sorted), [sorted]);
-
-  const filtered = useMemo(
-    () => (filter ? sorted.filter((e) => e.event_type === filter) : sorted),
-    [sorted, filter],
-  );
-  const visible = expanded ? filtered : filtered.slice(0, INITIAL_VISIBLE);
-  const hiddenCount = filtered.length - visible.length;
+  const visible = expanded ? sorted : sorted.slice(0, INITIAL_VISIBLE);
+  const hiddenCount = sorted.length - visible.length;
 
   // Group visible events by month for the timeline headings.
   const groups = useMemo(() => {
@@ -156,11 +133,6 @@ export default function PlantEventsSection({
       router.push(`/edit-care-event?id=${event.id}`);
   };
 
-  const toggleFilter = (type: CareEventType) => {
-    setFilter((current) => (current === type ? null : type));
-    setExpanded(false);
-  };
-
   return (
     <View style={styles.section}>
       <View style={styles.header}>
@@ -181,93 +153,6 @@ export default function PlantEventsSection({
         </Text>
       ) : (
         <>
-          {/* At a glance: one tile per care type — last time + typical gap. */}
-          {stats.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.statsRow}
-              style={styles.bleed}
-            >
-              {stats.map((stat) => {
-                const { label, Icon, color } = typeMeta(stat.type);
-                const active = filter === stat.type;
-                const last = formattedDates[stat.lastEventId]?.timeAgo;
-                return (
-                  <Pressable
-                    key={stat.type}
-                    onPress={() => toggleFilter(stat.type)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    accessibilityLabel={`${label}: show only ${label} events`}
-                    style={[
-                      styles.statTile,
-                      { backgroundColor: tint(color, active ? "33" : "14") },
-                      active && { borderColor: color },
-                    ]}
-                  >
-                    <View style={styles.statTop}>
-                      <Icon size={15} color={color} />
-                      <Text style={[styles.statLabel, { color }]} numberOfLines={1}>
-                        {label}
-                      </Text>
-                      <Text style={styles.statCount}>{stat.count}</Text>
-                    </View>
-                    <Text style={styles.statPrimary} numberOfLines={1}>
-                      {last ?? "—"}
-                    </Text>
-                    <Text style={styles.statSecondary} numberOfLines={1}>
-                      {stat.avgIntervalDays != null
-                        ? `about every ${formatDays(stat.avgIntervalDays)}`
-                        : "first time"}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : null}
-
-          {/* Sequence of recent events, newest first, for spotting patterns. */}
-          <View style={styles.recentBlock}>
-            <Text style={styles.recentLabel}>Recent · newest first</Text>
-            <View style={styles.recentStrip}>
-              {sorted.slice(0, RECENT_STRIP_LENGTH).map((event, i) => {
-                const { Icon, color, label } = typeMeta(event.event_type);
-                const dimmed = filter !== null && event.event_type !== filter;
-                return (
-                  <View
-                    key={event.id}
-                    accessibilityLabel={label}
-                    style={[
-                      styles.recentDot,
-                      { backgroundColor: i === 0 ? color : tint(color, "26") },
-                      dimmed && styles.dimmed,
-                    ]}
-                  >
-                    <Icon size={13} color={i === 0 ? BaseColors.white : color} />
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-
-          {filter ? (
-            <View style={styles.filterBar}>
-              <Text style={styles.filterText}>
-                Showing {typeMeta(filter).label.toLowerCase()} only
-              </Text>
-              <TouchableOpacity
-                onPress={() => setFilter(null)}
-                style={styles.filterClear}
-                accessibilityRole="button"
-                hitSlop={8}
-              >
-                <X size={14} color={theme.colors.textSecondary} />
-                <Text style={styles.filterClearText}>Clear</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
-
           {/* Timeline */}
           {groups.map((group) => (
             <View key={group.key} style={styles.monthGroup}>
@@ -281,7 +166,6 @@ export default function PlantEventsSection({
                 const showNotes =
                   !!event.notes && !(related && isGeneratedPropagationNote(event.notes));
                 const dates = formattedDates[event.id];
-                const gap = sinceLast.get(event.id);
                 const photos = eventPhotos[event.id] ?? [];
 
                 return (
@@ -300,7 +184,6 @@ export default function PlantEventsSection({
                           {dates ? (
                             <Text style={styles.rowMeta} numberOfLines={1}>
                               {dates.date}
-                              {gap != null ? ` · ${formatDays(gap)} since last` : ""}
                             </Text>
                           ) : (
                             <TextSkeleton width={140} height={12} />
@@ -479,102 +362,6 @@ const createStyles = (theme: Theme) =>
     },
     emptyText: {
       fontSize: Typography.sm,
-      color: theme.colors.textSecondary,
-    },
-
-    // Stats
-    bleed: {
-      marginHorizontal: -Spacing.base,
-    },
-    statsRow: {
-      paddingHorizontal: Spacing.base,
-      gap: Spacing.sm,
-    },
-    statTile: {
-      width: 132,
-      padding: Spacing.sm + 2,
-      borderRadius: BorderRadius.lg,
-      borderWidth: 1.5,
-      borderColor: "transparent",
-      ...(Platform.OS === "web" ? { cursor: "pointer" as any } : {}),
-    },
-    statTop: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      marginBottom: Spacing.xs + 2,
-    },
-    statLabel: {
-      flex: 1,
-      fontSize: Typography.sm,
-      fontWeight: Typography.weights.semibold,
-    },
-    statCount: {
-      fontSize: Typography.xs,
-      fontWeight: Typography.weights.semibold,
-      color: theme.colors.textTertiary,
-    },
-    statPrimary: {
-      fontSize: Typography.base,
-      fontWeight: Typography.weights.semibold,
-      color: theme.colors.text,
-    },
-    statSecondary: {
-      fontSize: Typography.xs,
-      color: theme.colors.textSecondary,
-      marginTop: 1,
-    },
-
-    // Recent strip
-    recentBlock: {
-      marginTop: Spacing.base - 2,
-    },
-    recentLabel: {
-      fontSize: Typography.xs,
-      color: theme.colors.textTertiary,
-      textTransform: "uppercase",
-      letterSpacing: 0.5,
-      marginBottom: Spacing.xs + 2,
-    },
-    recentStrip: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 5,
-    },
-    recentDot: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    dimmed: {
-      opacity: 0.25,
-    },
-
-    // Filter
-    filterBar: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginTop: Spacing.base - 2,
-      paddingVertical: Spacing.xs + 2,
-      paddingHorizontal: Spacing.sm + 2,
-      borderRadius: BorderRadius.md,
-      backgroundColor: theme.colors.surfaceSecondary,
-    },
-    filterText: {
-      fontSize: Typography.sm,
-      color: theme.colors.textSecondary,
-    },
-    filterClear: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 3,
-    },
-    filterClearText: {
-      fontSize: Typography.sm,
-      fontWeight: Typography.weights.semibold,
       color: theme.colors.textSecondary,
     },
 
