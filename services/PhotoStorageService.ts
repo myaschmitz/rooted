@@ -1,6 +1,8 @@
 import type { PlantPhoto } from "../types/Plant";
 import {
   BATCH_CONFIG,
+  DB_COLUMNS,
+  DB_TABLES,
   STORAGE_CONFIG,
   extractFilenameFromPath,
   isCloudUrl,
@@ -27,6 +29,33 @@ export class PhotoStorageService {
     }
 
     return [...fileNames];
+  }
+
+  // Every photo file of a household, read a page at a time because the API
+  // returns at most 1000 rows per request.
+  static async getHouseholdFileNames(householdId: string): Promise<string[]> {
+    const pageSize = BATCH_CONFIG.PHOTO_LIST_PAGE_SIZE;
+    const photos: PhotoStoragePaths[] = [];
+
+    while (true) {
+      const { data, error } = await supabase
+        .from(DB_TABLES.PLANT_PHOTOS)
+        .select(`${DB_COLUMNS.FILE_PATH}, ${DB_COLUMNS.THUMBNAIL_PATH}`)
+        .eq(DB_COLUMNS.HOUSEHOLD_ID, householdId)
+        .order("id")
+        .range(photos.length, photos.length + pageSize - 1);
+
+      if (error) {
+        throw new Error(`Failed to list photo files: ${error.message}`);
+      }
+
+      const page = (data ?? []) as PhotoStoragePaths[];
+      photos.push(...page);
+
+      if (page.length < pageSize) {
+        return this.getFileNames(photos);
+      }
+    }
   }
 
   static async removeFiles(fileNames: string[]): Promise<void> {
