@@ -2,6 +2,7 @@ import { PlantService } from '../../services/PlantService';
 import { HouseholdService } from '../../services/HouseholdService';
 import { mockRequireHouseholdId } from '../utils/testHelpers';
 import { Plant } from '../../types/Plant';
+import { PhotoStorageService } from '../../services/PhotoStorageService';
 
 // Mock the dependencies
 jest.mock('../../services/HouseholdService');
@@ -260,63 +261,57 @@ describe('PlantService', () => {
   });
 
   describe('deletePlant', () => {
-    it('should delete a plant successfully', async () => {
-      // Mock getPlantById to return the plant
-      jest.spyOn(PlantService, 'getPlantById').mockResolvedValue(mockPlant);
-      mockSupabase._response = { error: null };
+    const photoRow = {
+      file_path:
+        'https://example.supabase.co/storage/v1/object/public/plant-photos/photo.jpg',
+      thumbnail_path:
+        'https://example.supabase.co/storage/v1/object/public/plant-photos/photo_thumb.jpg',
+    };
+
+    it('deletes the plant in one delete_plant call scoped to the household', async () => {
+      mockSupabase._response = { data: [], error: null };
+      mockSupabase.rpc.mockResolvedValueOnce({ data: true, error: null });
 
       const result = await PlantService.deletePlant('plant-123');
 
-      expect(PlantService.getPlantById).toHaveBeenCalledWith('plant-123');
-      expect(mockSupabase.from).toHaveBeenCalledWith('plants');
-      expect(mockSupabase.delete).toHaveBeenCalled();
-      expect(mockSupabase.eq).toHaveBeenCalledWith('id', 'plant-123');
-      
-      expect(HouseholdService.logActivity).toHaveBeenCalledWith(
-        'deleted plant',
-        expect.objectContaining({
-          plant_id: mockPlant.id,
-          plant_type: mockPlant.type,
-          location: mockPlant.location,
-        }),
-        mockPlant.name
-      );
-      
+      expect(mockSupabase.rpc).toHaveBeenCalledTimes(1);
+      expect(mockSupabase.rpc).toHaveBeenCalledWith('delete_plant', {
+        p_plant_id: 'plant-123',
+        p_household_id: 'household-123',
+      });
+      // Re-parenting, the row delete and the activity entry all happen in the
+      // database function, not as separate requests.
+      expect(mockSupabase.update).not.toHaveBeenCalled();
+      expect(mockSupabase.delete).not.toHaveBeenCalled();
+      expect(HouseholdService.logActivity).not.toHaveBeenCalled();
       expect(result).toBe(true);
     });
 
+    it('returns false when the household has no such plant', async () => {
+      mockSupabase._response = { data: [], error: null };
+      mockSupabase.rpc.mockResolvedValueOnce({ data: false, error: null });
+
+      await expect(PlantService.deletePlant('plant-123')).resolves.toBe(false);
+    });
+
     it('should delete original and thumbnail storage objects for the plant', async () => {
-      jest.spyOn(PlantService, 'getPlantById').mockResolvedValue(mockPlant);
-      mockSupabase._response = {
-        data: [
-          {
-            file_path:
-              'https://example.supabase.co/storage/v1/object/public/plant-photos/photo.jpg',
-            thumbnail_path:
-              'https://example.supabase.co/storage/v1/object/public/plant-photos/photo_thumb.jpg',
-          },
-        ],
-        error: null,
-      };
+      mockSupabase._response = { data: [photoRow], error: null };
+      mockSupabase.rpc.mockResolvedValueOnce({ data: true, error: null });
 
       await PlantService.deletePlant('plant-123');
 
+      expect(mockSupabase.from).toHaveBeenCalledWith('plant_photos');
+      expect(mockSupabase.eq).toHaveBeenCalledWith('plant_id', 'plant-123');
+      expect(mockSupabase.eq).toHaveBeenCalledWith('household_id', 'household-123');
       expect(global.mockSupabaseStorageBucket.remove).toHaveBeenCalledWith([
         'photo.jpg',
         'photo_thumb.jpg',
       ]);
     });
 
-    it('removes photo files before deleting the plant row', async () => {
-      jest.spyOn(PlantService, 'getPlantById').mockResolvedValue(mockPlant);
+    it('removes photo files before deleting the plant', async () => {
       mockSupabase._response = {
-        data: [
-          {
-            file_path:
-              'https://example.supabase.co/storage/v1/object/public/plant-photos/photo.jpg',
-            thumbnail_path: null,
-          },
-        ],
+        data: [{ ...photoRow, thumbnail_path: null }],
         error: null,
       };
       const order: string[] = [];
@@ -324,35 +319,64 @@ describe('PlantService', () => {
         order.push('remove files');
         return Promise.resolve({ data: [], error: null });
       });
-      mockSupabase.delete.mockImplementationOnce(() => {
-        order.push('delete plant');
-        return mockSupabase;
+      mockSupabase.rpc.mockImplementationOnce(() => {
+        order.push('delete_plant');
+        return Promise.resolve({ data: true, error: null });
       });
 
       await PlantService.deletePlant('plant-123');
 
-      expect(order).toEqual(['remove files', 'delete plant']);
+      expect(order).toEqual(['remove files', 'delete_plant']);
+    });
+
+    it('leaves the plant alone when its photo files cannot be removed', async () => {
+      mockSupabase._response = { data: [photoRow], error: null };
+      const removeSpy = jest
+        .spyOn(PhotoStorageService, 'removeFiles')
+        .mockRejectedValueOnce(new Error('Storage unavailable'));
+
+      try {
+        await expect(PlantService.deletePlant('plant-123')).rejects.toThrow(
+          'Storage unavailable',
+        );
+        expect(mockSupabase.rpc).not.toHaveBeenCalled();
+      } finally {
+        removeSpy.mockRestore();
+      }
+    });
+
+    it('throws a mapped error when the photo lookup fails', async () => {
+      mockSupabase._response = { data: null, error: { message: 'Lookup failed' } };
+
+      await expect(PlantService.deletePlant('plant-123')).rejects.toThrow(
+        'Database error during fetch',
+      );
+      expect(global.mockSupabaseStorageBucket.remove).not.toHaveBeenCalled();
+      expect(mockSupabase.rpc).not.toHaveBeenCalled();
     });
 
     it('should throw error when deletion fails', async () => {
-      jest.spyOn(PlantService, 'getPlantById').mockResolvedValue(mockPlant);
-      const mockError = { message: 'Delete failed' };
-      const originalThen = mockSupabase.then;
-      let responseIndex = 0;
-      // Awaited queries in order: reparent propagation children, fetch photos,
-      // then the delete itself, which is the one that fails here.
-      mockSupabase.then = (onFulfilled: (value: unknown) => unknown, onRejected: (reason: unknown) => unknown) =>
-        Promise.resolve(
-          responseIndex++ < 2
-            ? { data: [], error: null }
-            : { data: null, error: mockError },
-        ).then(onFulfilled, onRejected);
+      mockSupabase._response = { data: [], error: null };
+      mockSupabase.rpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Delete failed' },
+      });
 
-      try {
-        await expect(PlantService.deletePlant('plant-123')).rejects.toThrow('Database error during delete');
-      } finally {
-        mockSupabase.then = originalThen;
-      }
+      await expect(PlantService.deletePlant('plant-123')).rejects.toThrow(
+        'Database error during delete',
+      );
+    });
+
+    it('maps a refused delete to a permission error', async () => {
+      mockSupabase._response = { data: [], error: null };
+      mockSupabase.rpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Not a member of this household', code: '42501' },
+      });
+
+      await expect(PlantService.deletePlant('plant-123')).rejects.toThrow(
+        'Permission denied for delete',
+      );
     });
   });
 
