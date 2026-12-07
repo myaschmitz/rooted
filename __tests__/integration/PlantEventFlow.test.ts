@@ -263,29 +263,19 @@ describe('Plant and Event Integration Tests', () => {
     });
 
     it('should handle plant deletion and cascade effects', async () => {
-      // Mock getting plant before deletion
-      jest.spyOn(PlantService, 'getPlantById').mockResolvedValue(mockPlant);
-      
-      // Mock successful deletion
-      mockSupabase._response = { error: null };
+      // No photos; the database function does the rest in one transaction.
+      mockSupabase._response = { data: [], error: null };
+      mockSupabase.rpc.mockResolvedValueOnce({ data: true, error: null });
 
       const result = await PlantService.deletePlant(mockPlant.id);
 
       expect(result).toBe(true);
-      expect(PlantService.getPlantById).toHaveBeenCalledWith(mockPlant.id);
-      expect(mockSupabase.from).toHaveBeenCalledWith('plants');
-      expect(mockSupabase.delete).toHaveBeenCalled();
-      expect(mockSupabase.eq).toHaveBeenCalledWith('id', mockPlant.id);
-      
-      expect(HouseholdService.logActivity).toHaveBeenCalledWith(
-        'deleted plant',
-        expect.objectContaining({
-          plant_id: mockPlant.id,
-          plant_type: mockPlant.type,
-          location: mockPlant.location,
-        }),
-        mockPlant.name
-      );
+      expect(mockSupabase.rpc).toHaveBeenCalledWith('delete_plant', {
+        p_plant_id: mockPlant.id,
+        p_household_id: mockPlant.household_id,
+      });
+      // The activity entry is written by delete_plant, in the same transaction.
+      expect(HouseholdService.logActivity).not.toHaveBeenCalled();
     });
   });
 

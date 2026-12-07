@@ -154,59 +154,25 @@ export class PlantService {
   }
 
   /**
-   * Move a plant's children onto their grandparent before it is deleted, so
-   * removing a cutting mid-tree doesn't orphan everything below it.
+   * Delete a plant and everything that belongs to it.
    *
-   * Lives on PlantService rather than PropagationService to keep the delete
-   * path free of a circular import, and is done in application code rather
-   * than a database trigger: a row trigger that updates sibling rows fails
-   * with "tuple to be deleted was already modified by an operation triggered
-   * by the current command" whenever a delete spans multiple rows of the same
-   * table. Returns the number of reparented plants.
+   * The database work happens in one transaction, in the delete_plant
+   * function (20261206000000_delete_plant_function.sql): it re-parents the
+   * plant's propagated children onto its own parent, deletes the plant (its
+   * events, photo rows, notes and tag links cascade) and writes the activity
+   * entry. Either all of that happens or none of it does.
    *
-   * Pass `newParentId` when the caller already knows the grandparent, to skip
-   * a redundant lookup.
+   * Photo files live in storage, which can't join that transaction, and the
+   * storage rules only let a household delete a file while its plant still
+   * exists (see the storage policies in 20261130000000_baseline.sql). So the
+   * files are removed first. If the database step then fails, the plant is
+   * left without its photo files, and deleting it again finishes the job.
+   *
+   * Returns false if the current household has no such plant (for example,
+   * someone else already deleted it).
    */
-  static async reparentPropagationChildren(
-    plantId: string,
-    newParentId?: string | null,
-  ): Promise<number> {
-    const session = await HouseholdService.getUserSession();
-    if (!session?.household_id) {
-      throw new Error("No household session found");
-    }
-
-    let parentId = newParentId;
-    if (parentId === undefined) {
-      const plant = await this.getPlantById(plantId);
-      if (!plant) return 0;
-      parentId = plant.parent_plant_id ?? null;
-    }
-
-    const { data, error } = await supabase
-      .from(DB_TABLES.PLANTS)
-      .update({ parent_plant_id: parentId ?? null })
-      .eq(DB_COLUMNS.PARENT_PLANT_ID, plantId)
-      .eq(DB_COLUMNS.HOUSEHOLD_ID, session.household_id)
-      .select("id");
-
-    if (error) {
-      throw ErrorMapper.mapDatabaseError(error, "update", "plant");
-    }
-
-    return (data || []).length;
-  }
-
   static async deletePlant(id: string): Promise<boolean> {
     const householdId = await HouseholdService.requireHouseholdId();
-
-    // getPlantById already scopes to this household, so it doubles as an access check
-    const plant = await this.getPlantById(id);
-
-    // Keep the propagation tree intact — children move up to their grandparent.
-    if (plant) {
-      await this.reparentPropagationChildren(id, plant.parent_plant_id ?? null);
-    }
 
     const { data: photos, error: photosError } = await supabase
       .from(DB_TABLES.PLANT_PHOTOS)
@@ -217,40 +183,24 @@ export class PlantService {
     if (photosError) {
       throw ErrorMapper.mapDatabaseError(photosError, "fetch", "photo");
     }
-    const photoFileNames = PhotoStorageService.getFileNames(photos || []);
 
-    // Remove the photo files first: storage only lets a household delete a
-    // file while its plant still exists, since that's how it knows whose file
-    // it is (see the storage policies in 20261130000000_baseline.sql).
-    await PhotoStorageService.removeFiles(photoFileNames);
+    await PhotoStorageService.removeFiles(
+      PhotoStorageService.getFileNames(photos || []),
+    );
 
-    const { error } = await supabase
-      .from(DB_TABLES.PLANTS)
-      .delete()
-      .eq("id", id)
-      .eq(DB_COLUMNS.HOUSEHOLD_ID, householdId);
+    const { data: deleted, error } = await supabase.rpc("delete_plant", {
+      p_plant_id: id,
+      p_household_id: householdId,
+    });
 
     if (error) {
       console.error("Error deleting plant:", error);
       throw ErrorMapper.mapDatabaseError(error, "delete", "plant");
     }
 
-    // Log activity
-    if (plant) {
-      await HouseholdService.logActivity(
-        "deleted plant",
-        {
-          plant_id: plant.id,
-          plant_type: plant.type,
-          location: plant.location,
-        },
-        plant.name || plant.type,
-      );
-    }
-
     CacheInvalidationService.invalidate("plant_deleted", { plantId: id });
 
-    return true;
+    return deleted === true;
   }
 
   static async searchPlants(query: string): Promise<Plant[]> {

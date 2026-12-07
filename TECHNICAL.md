@@ -124,6 +124,8 @@ The whole schema is defined in `supabase/migrations/`: `20261130000000_baseline.
 
 The `events` table's constraints and indexes still have `care_events_*` names from before it was renamed.
 
+Deleting a plant (`PlantService.deletePlant()`) goes through the `public.delete_plant(plant id, household id)` function (`20261206000000_delete_plant_function.sql`), which does all of the database work in one transaction: it checks the device belongs to the household, moves the plant's propagated children up to its own parent, deletes the plant (its events, photo rows, notes and tag links cascade; other events that point at it as parent or child lose that link) and writes the activity entry. It runs as the caller (`SECURITY INVOKER`), so row-level security still applies to every statement. The plant's photo files are removed from storage before the function is called (see Photos below).
+
 Deleting a household (admins only, `HouseholdService.deleteHousehold()`) removes its photo files from storage first. The database cascade doesn't reach storage, and once the plants are gone the storage policies no longer let anyone delete their files.
 
 Table and frequently used column names are centralized in `constants/domain.ts`. Schema changes belong in new files in `supabase/migrations/`, and generated database types live in `types/Database.ts`.
@@ -204,7 +206,7 @@ The `plant-photos` bucket is private. File names start with the plant's id (`<pl
 
 The stored URLs don't load on their own. Every `PhotoService` method that returns photos passes them through `PhotoUrlService`, which replaces `file_path` and `thumbnail_path` with signed links (24 hours, one batched request). Links are saved on the device and reused until two hours before they expire, so `expo-image` and the native photo cache, which key on URL, keep their cache hits across refreshes and launches. Code that reads `plant_photos` rows directly (data export, thumbnail generation) signs with `PhotoUrlService.signUrl` before downloading.
 
-Because the rules look up the plant, a plant's files have to be removed while the plant still exists: `PlantService.deletePlant` deletes them before the plant row.
+Because the rules look up the plant, a plant's files have to be removed while the plant still exists: `PlantService.deletePlant` deletes them before calling `delete_plant`. Storage can't take part in the database transaction, so if the function then fails, the plant stays (without its photo files) and deleting it again finishes the job. The other order would leave files nobody can delete once the plant is gone.
 
 ### Reads and local caching
 
