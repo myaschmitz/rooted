@@ -10,7 +10,7 @@ import { PlantThumbnail } from './PlantThumbnail';
 import { TextSkeleton } from './Skeleton';
 import {
   formatTimeSinceWatering,
-  getWateringStatusColor,
+  getWateringTone,
   needsPhoto,
 } from '../utils/plantStatus';
 
@@ -31,7 +31,7 @@ interface PlantListItemProps {
   onPress?: (plantId: string) => void;
 }
 
-const THUMBNAIL_SIZE = 56;
+const THUMBNAIL_SIZE = 80;
 const MAX_TAGS = 3;
 
 export default function PlantListItem({
@@ -48,15 +48,19 @@ export default function PlantListItem({
   onTogglePin,
   onPress,
 }: PlantListItemProps) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const { isDesktop, isTablet } = useBreakpoint();
   const isGrid = Platform.OS === 'web' && (isDesktop || isTablet);
   const styles = createStyles(theme);
   const [isHovered, setIsHovered] = useState(false);
 
   const watering = formatTimeSinceWatering(lastWateredDate);
-  const neverWatered = !lastWateredDate;
-  const wateringColor = getWateringStatusColor(lastWateredDate, theme.colors.textTertiary);
+  const wateringTone = getWateringTone(lastWateredDate, isDark);
+  const wateringLabel = wateringTone
+    ? `Watered ${watering.timeAgo}${
+        wateringTone.urgency === 'overdue' ? ', overdue' : wateringTone.urgency === 'due' ? ', due for water' : ''
+      }`
+    : 'Not watered yet';
   const showCameraBadge = !batchModeEnabled && needsPhoto(lastPhotoDate);
 
   const handlePress = () => {
@@ -126,13 +130,28 @@ export default function PlantListItem({
             <View
               style={[
                 styles.waterPill,
-                { backgroundColor: neverWatered ? theme.colors.surfaceSecondary : `${wateringColor}22` },
+                {
+                  backgroundColor: wateringTone?.background ?? theme.colors.surfaceSecondary,
+                  borderColor: wateringTone?.border ?? 'transparent',
+                },
               ]}
-              accessibilityLabel={neverWatered ? 'Not watered yet' : `Watered ${watering.timeAgo}`}
+              accessibilityLabel={wateringLabel}
             >
-              <Droplets size={12} color={wateringColor} />
-              <Text style={styles.waterText} numberOfLines={1}>
-                {neverWatered ? 'Not watered yet' : watering.timeAgo}
+              <Droplets
+                size={12}
+                color={wateringTone?.icon ?? theme.colors.textTertiary}
+                fill={wateringTone?.filledIcon ? wateringTone.icon : 'transparent'}
+                strokeWidth={wateringTone?.emphasized ? 2.5 : 2}
+              />
+              <Text
+                style={[
+                  styles.waterText,
+                  wateringTone?.text ? { color: wateringTone.text } : null,
+                  wateringTone?.emphasized && styles.waterTextEmphasized,
+                ]}
+                numberOfLines={1}
+              >
+                {wateringTone ? watering.timeAgo : 'Not watered yet'}
               </Text>
             </View>
           )}
@@ -252,13 +271,17 @@ const createStyles = (theme: Theme) =>
       alignItems: 'center',
       gap: 4,
       paddingHorizontal: Spacing.sm,
-      paddingVertical: 3,
+      paddingVertical: 2,
       borderRadius: BorderRadius.full,
+      borderWidth: 1,
     },
     waterText: {
       fontSize: Typography.xs,
       fontWeight: Typography.weights.medium,
       color: theme.colors.textSecondary,
+    },
+    waterTextEmphasized: {
+      fontWeight: Typography.weights.semibold,
     },
     tag: {
       flexDirection: 'row',
